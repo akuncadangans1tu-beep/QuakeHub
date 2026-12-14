@@ -1,5 +1,10 @@
 import { BASE_PATH, IS_STATIC_BUILD } from "./config";
 import { asFeed, makeFeed, type FeedPart } from "./feed";
+import { parseBmkgPayload } from "./sources/bmkg";
+import {
+  emscQueryUrl as serverEmscQueryUrl,
+  parseEmscText,
+} from "./sources/emsc";
 import {
   ACTIVE_SOURCES,
   type Quake,
@@ -22,11 +27,13 @@ import {
  * Dicoba satu per satu; boleh kosong / tidak berfungsi tanpa merusak UI.
  */
 const CORS_PROXIES: ((url: string) => string)[] = [
-  (u) => `https://corsproxy.io/?url=${encodeURIComponent(u)}`,
   (u) => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`,
+  (u) => `https://corsproxy.io/?url=${encodeURIComponent(u)}`,
+  (u) => `https://cors.isomorphic-git.org/${u}`,
 ];
 
 const BMKG_FEEDS = [
+  "https://data.bmkg.go.id/DataMKG/TEWS/autogempa.json",
   "https://data.bmkg.go.id/DataMKG/TEWS/gempaterkini.json",
   "https://data.bmkg.go.id/DataMKG/TEWS/gempadirasakan.json",
 ];
@@ -36,25 +43,30 @@ const EMSC_WINDOW_HOURS = 26;
 export const snapshotUrl = () => `${BASE_PATH}/data/feed.json`;
 export const legacyFeedUrl = () => `${BASE_PATH}/api/feed`;
 
-async function getJson(
+async function getText(
   url: string,
   { timeout = 12_000 }: { timeout?: number } = {},
-): Promise<unknown> {
+): Promise<string> {
   const res = await fetch(url, {
-    headers: { accept: "application/json" },
+    headers: { accept: "application/json, text/csv, */*" },
     signal: AbortSignal.timeout(timeout),
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
+  return res.text();
 }
 
-/** Fetch dengan fallback proxy CORS. */
-async function getJsonViaProxy<T>(url: string, parse: (raw: unknown) => T): Promise<T> {
+async function getJson(url: string, opts?: { timeout?: number }): Promise<unknown> {
+  return JSON.parse(await getText(url, opts)) as unknown;
+}
+
+/** Fetch dengan fallback berantai: langsung → beberapa proxy CORS. */
+async function withProxyFallback<T>(
+  url: string,
+  read: (target: string) => Promise<T>,
+): Promise<T> {
   const attempts: (() => Promise<T>)[] = [
-    async () => parse(await getJson(url)),
-    ...CORS_PROXIES.map(
-      (proxy) => async () => parse(await getJson(proxy(url), { timeout: 15_000 })),
-    ),
+    () => read(url),
+    ...CORS_PROXIES.map((proxy) => () => read(proxy(url))),
   ];
   let lastError: unknown;
   for (const attempt of attempts) {
@@ -64,8 +76,15 @@ async function getJsonViaProxy<T>(url: string, parse: (raw: unknown) => T): Prom
       lastError = err;
     }
   }
-  throw lastError instanceof Error ? lastError : new Error("Proxy CORS tidak tersedia");
+  const reason = lastError instanceof Error ? lastError.message : String(lastError);
+  throw new Error(`tidak dapat diakses (${reason})`);
 }
+
+const getTextViaProxy = (url: string) =>
+  withProxyFallback(url, (target) => getText(target, { timeout: 15_000 }));
+
+const getJsonViaProxy = (url: string) =>
+  withProxyFallback(url, async (target) => JSON.parse(await getText(target, { timeout: 15_000 })) as unknown);
 
 /* ------------------------------- parsers --------------------------------- */
 
@@ -154,133 +173,15 @@ function parseEmsc(raw: unknown): Quake[] {
     });
 }
 
-/* ---- BMKG: salinan parser di lib/sources/bmkg.ts (tidak diimpor agar bundle
-        halaman tidak menarik kode server) ---- */
-
-function decodeEntities(s: string): string {
-  return s
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
-    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
-    .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(Number(dec)))
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .trim();
-}
-
-type BmkgRaw = Record<string, string>;
-
-function parseBmkgXml(xml: string): BmkgRaw[] {
-  const items: BmkgRaw[] = [];
-  const blockRe = /<gempa>([\s\S]*?)<\/gempa>/g;
-  let block: RegExpExecArray | null;
-  while ((block = blockRe.exec(xml))) {
-    const raw: BmkgRaw = {};
-    const tagRe = /<([A-Za-z]+)>([\s\S]*?)<\/\1>/g;
-    let tag: RegExpExecArray | null;
-    while ((tag = tagRe.exec(block[1]))) {
-      if (!(tag[1] in raw)) raw[tag[1]] = decodeEntities(tag[2]);
-    }
-    if (raw.DateTime && raw.Coordinates) items.push(raw);
-  }
-  return items;
-}
-
-function parseBmkgTime(raw?: string): Date | null {
-  if (!raw) return null;
-  const v = raw.trim().replace(" ", "T");
-  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(v)) {
-    const withZone = /(?:Z|[+-]\d{2}:?\d{2})$/.test(v) ? v : `${v}+07:00`;
-    const d = new Date(withZone);
-    if (!Number.isNaN(d.getTime())) return d;
-  }
-  const fallback = new Date(raw);
-  return Number.isNaN(fallback.getTime()) ? null : fallback;
-}
-
-function parseBmkgCoords(s: string): { lat: number; lon: number } | null {
-  const m = s.match(/(-?\d+(?:\.\d+)?)\s*(LU|LS|N|S)\s*,\s*(-?\d+(?:\.\d+)?)\s*(BT|BB|E|W)/i);
-  if (!m) return null;
-  return {
-    lat: Number(m[1]) * (/LS|S/i.test(m[2]) ? -1 : 1),
-    lon: Number(m[3]) * (/BB|W/i.test(m[4]) ? -1 : 1),
-  };
-}
-
-function parseBmkg(items: BmkgRaw[]): Quake[] {
-  const byId = new Map<string, Quake>();
-  for (const raw of items) {
-    const coords = parseBmkgCoords(raw.Coordinates ?? "");
-    const time = parseBmkgTime(raw.DateTime);
-    if (!coords || !time) continue;
-    const potency = (raw.Potensi ?? "").toLowerCase();
-    const tsunami = potency.includes("tsunami") && !potency.includes("tidak");
-    const feltRaw = raw.Dirasakan?.trim();
-    const felt =
-      feltRaw && !/tidak dirasakan/i.test(feltRaw)
-        ? feltRaw.split(",").map((x) => x.trim()).filter((x) => /^[IVX]+/i.test(x)).length ||
-          undefined
-        : undefined;
-    const magnitude = Number(raw.Magnitude?.match(/-?\d+(?:\.\d+)?/)?.[0] ?? 0);
-    const depth = Math.max(0, Number(raw.Depth?.match(/-?\d+(?:\.\d+)?/)?.[0] ?? 0));
-    const q: Quake = {
-      id: `bmkg:${raw.DateTime}:${coords.lat.toFixed(2)}:${coords.lon.toFixed(2)}`,
-      source: "BMKG",
-      sourceEventId: `${raw.DateTime}-${coords.lat}-${coords.lon}`,
-      time: time.toISOString(),
-      magnitude,
-      magType: "M",
-      latitude: coords.lat,
-      longitude: coords.lon,
-      depth,
-      place: (raw.Wilayah ?? "").trim() || "Indonesia",
-      region: raw.Wilayah?.trim(),
-      country: "Indonesia",
-      tsunami,
-      felt,
-      url: "https://www.bmkg.go.id/gempabumi/gempabumi-terkini.bmkg",
-    };
-    const prev = byId.get(q.id);
-    if (prev) {
-      byId.set(q.id, {
-        ...prev,
-        magnitude: Math.max(prev.magnitude, q.magnitude),
-        felt: prev.felt ?? q.felt,
-        tsunami: prev.tsunami || q.tsunami,
-        place: prev.place.length >= q.place.length ? prev.place : q.place,
-        depth: prev.depth || q.depth,
-      });
-    } else {
-      byId.set(q.id, q);
-    }
-  }
-  return [...byId.values()];
-}
-
-/** Pecah payload BMKG (XML atau mirror JSON) menjadi baris mentah. */
-function bmkgRows(raw: unknown): BmkgRaw[] {
-  const text = typeof raw === "string" ? raw.trim() : "";
-  if (text.startsWith("{")) {
-    const json = JSON.parse(text) as { Infogempa?: { gempa?: BmkgRaw | BmkgRaw[] } };
-    const g = json.Infogempa?.gempa;
-    return Array.isArray(g) ? g : g ? [g] : [];
-  }
-  return parseBmkgXml(text);
-}
-
 /* ------------------------------- fetchers -------------------------------- */
 
 const USGS_URL =
   "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson";
 
-function emscUrl(): string {
-  const start = new Date(Date.now() - EMSC_WINDOW_HOURS * 3600_000)
+const emscStart = () =>
+  new Date(Date.now() - EMSC_WINDOW_HOURS * 3600_000)
     .toISOString()
     .replace(/\.\d{3}Z$/, "Z");
-  return `https://www.seismicportal.eu/fdsnws/event/1/query?format=geojson&limit=800&start=${encodeURIComponent(start)}`;
-}
 
 async function part(
   source: SourceId,
@@ -325,13 +226,38 @@ export async function fetchStaticFeedParts(): Promise<FeedPart[]> {
     ACTIVE_SOURCES.map((source) => {
       if (source === "USGS") return part("USGS", async () => parseUsgs(await getJson(USGS_URL)));
       if (source === "EMSC")
-        return part("EMSC", () => getJsonViaProxy(emscUrl(), parseEmsc));
+        return part("EMSC", async () => {
+          // Format teks dipilih karena paling ringan & paling ramah proxy.
+          try {
+            const events = parseEmscText(await getTextViaProxy(serverEmscQueryUrl("text", emscStart())));
+            if (events.length) return events;
+          } catch {
+            /* lanjut ke GeoJSON di bawah */
+          }
+          const geo = parseEmsc(await getJsonViaProxy(serverEmscQueryUrl("geojson", emscStart())));
+          if (!geo.length) throw new Error("EMSC: tidak ada data");
+          return geo;
+        });
       if (source === "BMKG")
         return part("BMKG", async () => {
-          const payloads = await Promise.all(
-            BMKG_FEEDS.map((url) => getJsonViaProxy(url, (raw) => raw)),
+          // allSettled: satu feed gagal tidak membatalkan feed lain.
+          const payloads = await Promise.allSettled(
+            BMKG_FEEDS.map((url) => getTextViaProxy(url)),
           );
-          return parseBmkg(payloads.flatMap(bmkgRows));
+          const events = payloads.flatMap((r) =>
+            r.status === "fulfilled" ? parseBmkgPayload(r.value) : [],
+          );
+          if (!events.length) {
+            const reason = payloads.find((r) => r.status === "rejected");
+            throw new Error(
+              reason?.status === "rejected"
+                ? reason.reason instanceof Error
+                  ? reason.reason.message
+                  : String(reason.reason)
+                : "format BMKG tidak dikenali",
+            );
+          }
+          return events;
         });
       return part(source, async () => []);
     }),

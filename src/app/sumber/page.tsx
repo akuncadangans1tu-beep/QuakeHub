@@ -209,9 +209,18 @@ async function FetchStatus() {
           <span className="chip">Data cadangan — sumber tidak terjangkau</span>
         )}
         {feed.meta.map((m) => (
-          <span key={m.source} className="chip">
+          <span
+            key={m.source}
+            className="chip"
+            title={m.ok ? undefined : m.error ?? "gagal"}
+          >
             <span className={`size-1.5 rounded-full ${m.ok ? "bg-mint-400" : "bg-rose-400"}`} />
             {m.source}: {m.ok ? `${m.count} laporan · ${m.ms ?? 0} ms` : "gagal"}
+            {!m.ok && m.error && (
+              <span className="ml-1 max-w-[220px] truncate text-[9.5px] text-rose-300/70">
+                {m.error}
+              </span>
+            )}
           </span>
         ))}
         <span className="chip">
