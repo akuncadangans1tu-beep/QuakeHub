@@ -83,6 +83,15 @@ export interface QuakeFeed {
   generatedAt: string;
   /** true bila seluruh sumber gagal */
   degraded: boolean;
+  /**
+   * Asal data:
+   * - live      : hasil pengambilan langsung
+   * - snapshot  : cadangan statis (dibuat saat build/deploy)
+   * - demo      : data contoh karena semua sumber tak terjangkau
+   */
+  mode?: "live" | "snapshot" | "demo";
+  /** Waktu snapshot dibuat (bila mode = snapshot) */
+  snapshotAt?: string;
   stats: {
     total: number;
     merged: number;

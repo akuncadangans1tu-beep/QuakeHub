@@ -1,4 +1,7 @@
-import { relativeTime, formatJakarta } from "@/lib/geo";
+"use client";
+
+import { useEffect, useState } from "react";
+import { formatJakarta, relativeTime } from "@/lib/geo";
 import { SOURCES, type SourceId } from "@/lib/types";
 import { useNowValue } from "./now-context";
 
@@ -7,10 +10,12 @@ export function TimeAgo({
   iso,
   className,
   long = false,
+  suppressHydrationWarning = true,
 }: {
   iso: string;
   className?: string;
   long?: boolean;
+  suppressHydrationWarning?: boolean;
 }) {
   const now = useNowValue();
   return (
@@ -18,7 +23,7 @@ export function TimeAgo({
       dateTime={iso}
       title={formatJakarta(iso)}
       className={className}
-      suppressHydrationWarning
+      suppressHydrationWarning={suppressHydrationWarning}
     >
       {relativeTime(iso, now)}
       {long ? "" : ""}
@@ -59,4 +64,32 @@ export function SourceBadge({
       {meta.name}
     </span>
   );
+}
+
+/**
+ * Tanggal yang diformat dengan zona waktu perangkat — hanya setelah mount.
+ * Server tidak tahu zona waktu pengunjung, jadi sebelum mount ditampilkan
+ * versi WIB agar HTML dan hidrasi identik.
+ */
+export function ClientDate({
+  iso,
+  className,
+}: {
+  iso: string;
+  className?: string;
+}) {
+  const [text, setText] = useState(() => formatJakarta(iso, false));
+  useEffect(() => {
+    setText(new Date(iso).toLocaleString("id-ID"));
+  }, [iso]);
+  return (
+    <span className={className} suppressHydrationWarning>
+      {text}
+    </span>
+  );
+}
+
+/** Waktu lokal perangkat (fallback WIB saat SSR). */
+export function ClientDeviceTime({ iso, className }: { iso: string; className?: string }) {
+  return <ClientDate iso={iso} className={className} />;
 }

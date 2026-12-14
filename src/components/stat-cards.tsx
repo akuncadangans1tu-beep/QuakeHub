@@ -11,6 +11,7 @@ import type { Quake } from "@/lib/types";
 import { useNowValue } from "./now-context";
 import { SourceBadge } from "./atoms";
 import { IconAlert, IconClock, IconDepth, IconFlame, IconPulse } from "./icons";
+import { quakeHref } from "@/lib/config";
 
 function CardShell({
   icon,
@@ -78,7 +79,7 @@ export function StatCards({
         accent={biggest?.magnitude ? magClass(biggest.magnitude).color : "#64748b"}
       >
         {biggest ? (
-          <Link href={`/gempa/${encodeURIComponent(biggest.id)}`} className="focus-ring group block rounded-md">
+          <Link href={quakeHref(biggest.id)} className="focus-ring group block rounded-md">
             <div className="flex items-end gap-2">
               <span
                 className="font-display text-3xl font-bold tracking-tight"
@@ -112,7 +113,7 @@ export function StatCards({
       <CardShell icon={<IconDepth className="size-3.5" />} label="Terbaru" accent="#38bdf8">
         {newest ? (
           <Link
-            href={`/gempa/${encodeURIComponent(newest.id)}`}
+            href={quakeHref(newest.id)}
             className="focus-ring group block rounded-md"
             suppressHydrationWarning
           >

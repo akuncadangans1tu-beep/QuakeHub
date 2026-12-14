@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { href } from "@/lib/config";
 import { depthClass, magClass } from "@/lib/geo";
 import { IconArrowUpRight, IconPulse } from "@/components/icons";
 
@@ -46,7 +47,7 @@ export default function TentangPage() {
   return (
     <main className="mx-auto w-full max-w-4xl px-4 py-7 sm:px-6">
       <nav className="text-[10.5px] text-slate-500">
-        <Link href="/" className="focus-ring rounded hover:text-mint-300">
+        <Link href={href("/")} className="focus-ring rounded hover:text-mint-300">
           Dasbor
         </Link>{" "}
         / <span className="text-slate-400">Tentang</span>
@@ -202,7 +203,7 @@ export default function TentangPage() {
 
       <footer className="mt-6 flex flex-wrap items-center gap-2 border-t border-white/6 pt-4 text-[10px] text-slate-600">
         <span>© {new Date().getFullYear()} QuakeHub — dibangun dengan Next.js, Leaflet, dan Tailwind.</span>
-        <Link href="/sumber" className="ml-auto text-slate-500 transition hover:text-mint-300">
+        <Link href={href("/sumber")} className="ml-auto text-slate-500 transition hover:text-mint-300">
           Sumber data →
         </Link>
       </footer>

@@ -31,5 +31,8 @@ next-env.d.ts
 # vercel
 .vercel
 
-# local artifacts
-/data-cache
+# snapshot yang dihasilkan pipeline (src/data/snapshot.json di-commit)
+/public/data/feed.json
+/.parked-api-events/
+/.cache/
+

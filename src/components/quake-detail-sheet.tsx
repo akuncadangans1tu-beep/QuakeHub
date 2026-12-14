@@ -16,7 +16,7 @@ import {
 import { HOME } from "@/lib/filters";
 import { SOURCES } from "@/lib/types";
 import type { Quake } from "@/lib/types";
-import { TimeAgo } from "./atoms";
+import { ClientDeviceTime, TimeAgo } from "./atoms";
 import {
   IconArrowUpRight,
   IconCheck,
@@ -28,6 +28,7 @@ import {
   IconWave,
   IconX,
 } from "./icons";
+import { quakeHref } from "@/lib/config";
 
 function CopyButton({ text, label }: { text: string; label: string }) {
   const [copied, setCopied] = useState(false);
@@ -142,7 +143,10 @@ export function QuakeDetail({
           <div className="mt-1.5 grid gap-1 text-[10.5px]">
             <Row k="WIB (UTC+7)" v={formatJakarta(quake.time, false)} />
             <Row k="UTC" v={formatUTC(quake.time)} />
-            <Row k="Waktu lokal perangkat" v={new Date(quake.time).toLocaleString("id-ID")} />
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="shrink-0 text-slate-500">Waktu lokal perangkat</span>
+              <ClientDeviceTime iso={quake.time} className="truncate text-right font-mono text-[10px] text-slate-300" />
+            </div>
             {quake.updated && <Row k="Terakhir diperbarui" v={formatJakarta(quake.updated, false)} />}
           </div>
         </div>
@@ -210,7 +214,7 @@ export function QuakeDetail({
 
         {!compact && (
           <Link
-            href={`/gempa/${encodeURIComponent(quake.id)}`}
+            href={quakeHref(quake.id)}
             className="focus-ring flex items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-[11px] font-semibold text-slate-200 transition hover:border-white/20 hover:bg-white/8"
           >
             Lihat halaman detail lengkap <IconArrowUpRight className="size-3.5" />

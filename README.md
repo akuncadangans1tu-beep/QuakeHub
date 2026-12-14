@@ -46,6 +46,9 @@ npm install
 npm run dev        # http://localhost:3000
 ```
 
+Mode **server** (default) mengambil data di server, jadi ketiga sumber —
+termasuk BMKG yang memblokir CORS — semuanya bekerja.
+
 Build produksi:
 
 ```bash
@@ -59,6 +62,54 @@ Pemeriksaan tipe:
 npm run typecheck
 ```
 
+## Deploy ke GitHub Pages (build statis)
+
+GitHub Pages hanya menyajikan file statis: tidak ada server Node, tidak ada
+`/api/*`. Karena itu repo ini punya **mode statis** terpisah yang tidak
+mengubah mode server.
+
+```bash
+npm run static:build               # site di root domain (username.github.io)
+npm run static:build -- /QuakeHub  # project site → https://<user>.github.io/QuakeHub
+```
+
+Hasilnya ada di `out/`. Untuk deploy otomatis, workflow di
+`.github/workflows/deploy-pages.yml` sudah disiapkan:
+
+1. Buka **Settings → Pages**, pilih **Source: GitHub Actions**.
+2. Push ke `main` (atau jalankan workflow secara manual). Base path dihitung
+   otomatis, jadi tidak perlu mengedit konfigurasi.
+3. Workflow juga berjalan tiap 3 jam untuk memperbarui snapshot data.
+
+### Cara kerja mode statis
+
+| Aspek | Mode server | Mode statis (Pages) |
+| --- | --- | --- |
+| Pengambilan data | di server | di browser |
+| BMKG (blokir CORS) | langsung | lewat proxy CORS publik |
+| EMSC | langsung | lewat proxy CORS publik |
+| USGS (CORS `*`) | langsung | langsung |
+| Halaman detail | dinamis | dari snapshot saat build + hidrasi live |
+| Data awal | live | snapshot (`src/data/snapshot.json`) |
+
+Urutan data di browser: **snapshot → fetch live → gabung**. Bila semua sumber
+gagal, snapshot tetap tampil (banner "Data cadangan"). Karena BMKG menolak
+permintaan lintas-origin, gempa Indonesia di Pages bergantung pada proxy CORS
+publik (`corsproxy.io`, `allorigins`) — **untuk ketiga sumber sekaligus tanpa
+proxy, pakai hosting dengan runtime Node** (Vercel, Netlify, Railway, dsb.)
+cukup dengan `npm run build && npm start`.
+
+Skrip pendukung:
+
+- `scripts/build-static-data.mjs` — snapshot gempa → `public/data/feed.json`
+  + `src/data/snapshot.json` (dipakai sebagai data awal render)
+- `scripts/without-api-route.mjs` — memarkir route API dinamis selama export
+- `scripts/set-segment-mode.mjs` — menyetel halaman detail ke `force-static`
+  selama export (Next.js hanya menerima string literal)
+
+> Halaman detail untuk gempa yang muncul setelah build (belum ada di snapshot)
+> akan tampil sebagai halaman ringan dengan data live, bukan 404.
+
 ## Struktur proyek
 
 ```
@@ -68,15 +119,18 @@ src/
 │  ├─ peta/page.tsx         # peta layar penuh
 │  ├─ sumber/page.tsx       # daftar & status sumber data
 │  ├─ tentang/page.tsx      # metodologi, skala magnitudo, FAQ
-│  ├─ gempa/[id]/page.tsx   # halaman detail gempa
-│  └─ api/feed/route.ts     # API agregat (dedupe) dengan cache 45 detik
+│  ├─ gempa/[id]/page.tsx   # detail gempa (shell) + komponen QuakeView
+│  └─ api/feed/route.ts     # API agregat (dedupe), hanya mode server
 ├─ components/              # peta, daftar, filter, kartu statistik, panel analisis
+├─ data/snapshot.json       # snapshot ter-bundle (data awal render)
 └─ lib/
    ├─ sources/              # adapter per sumber: bmkg.ts, usgs.ts, emsc.ts
    ├─ feed.ts               # orkestrasi fetch paralel + cache
    ├─ merge.ts              # dedupe lintas sumber
    ├─ geo.ts                # haversine, klasifikasi kedalaman, format waktu/angka
-   └─ filters.ts            # filter, agregasi, statistik
+   ├─ filters.ts            # filter, agregasi, statistik
+   ├─ client-feed.ts        # jalur data browser: snapshot + live + proxy CORS
+   └─ config.ts             # mode build, base path, helper URL
 ```
 
 ## Sumber data

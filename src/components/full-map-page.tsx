@@ -7,7 +7,9 @@ import { useFeed, useMounted, usePersistentState } from "@/lib/hooks";
 import { filterQuakes, sanitizeFilters } from "@/lib/filters";
 import { depthClass, formatDepth, formatJakarta, magClass } from "@/lib/geo";
 import { DEFAULT_FILTERS, RANGE_META, SOURCES, type QuakeFilters, type TimeRange } from "@/lib/types";
-import { makeDemoFeed } from "@/lib/demo";
+
+import { href } from "@/lib/config";
+import { staticSnapshot } from "@/lib/load";
 import { NowProvider, useNowValue } from "./now-context";
 import { SourceBadge, TimeAgo } from "./atoms";
 import { QuakeDetail } from "./quake-detail-sheet";
@@ -26,10 +28,8 @@ const MIN_MAGS = [0, 2, 3, 4, 5, 6];
 
 function FullMapInner() {
   const { feed: liveFeed, isLoading, isValidating } = useFeed();
-  const mounted = useMounted();
-  const isDemo = mounted && (!liveFeed || liveFeed.degraded || liveFeed.events.length === 0);
-  const demoFeed = useMemo(() => (isDemo ? makeDemoFeed() : undefined), [isDemo]);
-  const feed = isDemo ? demoFeed : liveFeed;
+  const feed = liveFeed ?? staticSnapshot();
+  const isDemo = feed.mode === "demo";
   const [storedFilters, setFilters] = usePersistentState<QuakeFilters>(
     "quakehub:filters:v1",
     DEFAULT_FILTERS,
@@ -54,7 +54,7 @@ function FullMapInner() {
   return (
     <div className="flex h-dvh flex-col">
       <header className="z-[900] flex h-14 shrink-0 items-center gap-3 border-b border-white/8 bg-ink-950/85 px-3 backdrop-blur-xl sm:px-5">
-        <Link href="/" className="focus-ring flex items-center gap-2 rounded-lg">
+        <Link href={href("/")} className="focus-ring flex items-center gap-2 rounded-lg">
           <span className="grid size-8 place-items-center rounded-lg bg-mint-400/15 ring-1 ring-mint-400/30">
             <IconPulse className="size-4 text-mint-300" />
           </span>
@@ -173,6 +173,11 @@ function FullMapInner() {
               {isDemo && (
                 <span className="rounded bg-amber-400/15 px-1 py-px text-[8.5px] font-semibold tracking-wide text-amber-300 uppercase">
                   data contoh
+                </span>
+              )}
+              {!isDemo && feed.mode === "snapshot" && (
+                <span className="rounded bg-sky-400/15 px-1 py-px text-[8.5px] font-semibold tracking-wide text-sky-300 uppercase">
+                  snapshot
                 </span>
               )}
               <span className="text-slate-700">|</span>
