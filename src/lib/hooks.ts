@@ -2,23 +2,16 @@
 
 import { useEffect, useRef, useState } from "react";
 import useSWR from "swr";
+import { loadClientFeed } from "./client-feed";
+import { IS_STATIC_BUILD, REFRESH_MS } from "./config";
 import type { QuakeFeed } from "./types";
 
-export const FEED_REFRESH_MS = 60_000;
-
-async function fetcher(url: string): Promise<QuakeFeed> {
-  const res = await fetch(url, { headers: { accept: "application/json" } });
-  if (!res.ok) {
-    const body = (await res.json().catch(() => null)) as { error?: string } | null;
-    throw new Error(body?.error ?? `HTTP ${res.status}`);
-  }
-  return (await res.json()) as QuakeFeed;
-}
+export const FEED_REFRESH_MS = IS_STATIC_BUILD ? REFRESH_MS.static : REFRESH_MS.server;
 
 export function useFeed() {
   const { data, error, isLoading, isValidating, mutate } = useSWR<QuakeFeed>(
-    "/api/feed",
-    fetcher,
+    "quakehub:feed",
+    loadClientFeed,
     {
       refreshInterval: FEED_REFRESH_MS,
       revalidateOnFocus: true,

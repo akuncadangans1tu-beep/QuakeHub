@@ -22,10 +22,19 @@ const FETCHERS: Partial<Record<SourceId, () => Promise<Quake[]>>> = {
   BMKG: fetchBMKG,
 };
 
-export async function buildFeed(): Promise<QuakeFeed> {
-  const fetchedAt = new Date().toISOString();
+export interface FeedPart {
+  source: SourceId;
+  ok: boolean;
+  events: Quake[];
+  meta: FeedMeta;
+}
 
-  const results = await Promise.all(
+/**
+ * Ambil semua sumber paralel dan kembalikan per-sumber (belum di-merge).
+ * Dipakai buildFeed() di server, builder statis, dan fetch di browser.
+ */
+export async function fetchFeedParts(): Promise<FeedPart[]> {
+  return Promise.all(
     ACTIVE_SOURCES.map(async (source) => {
       const started = Date.now();
       const fetcher = FETCHERS[source];
@@ -75,26 +84,49 @@ export async function buildFeed(): Promise<QuakeFeed> {
       }
     }),
   );
+}
 
-  const all = results.flatMap((r) => r.events);
-  const events = mergeQuakes(all);
-
+/** Gabungkan hasil per-sumber menjadi QuakeFeed siap pakai (dedupe + statistik). */
+export function asFeed(results: FeedPart[]): QuakeFeed {
+  const events = mergeQuakes(results.flatMap((r) => r.events));
   const sources: Partial<Record<SourceId, number>> = {};
   for (const r of results) sources[r.source] = r.events.length;
+  return makeFeed(events, results.map((r) => r.meta), { sources });
+}
 
+/** Susun QuakeFeed dari daftar event (dipakai juga untuk snapshot & data contoh). */
+export function makeFeed(
+  events: Quake[],
+  meta: FeedMeta[],
+  options?: {
+    mode?: QuakeFeed["mode"];
+    snapshotAt?: string;
+    generatedAt?: string;
+    sources?: Partial<Record<SourceId, number>>;
+  },
+): QuakeFeed {
   const maxBy = (list: Quake[], fn: (q: Quake) => number) =>
     list.reduce<Quake | null>((best, q) => (!best || fn(q) > fn(best) ? q : best), null);
 
   const latest = events.reduce<Quake | null>(
-    (best, q) => (!best || new Date(q.time) > new Date(best.time) ? q : best),
+    (best, q) => (!best || +new Date(q.time) > +new Date(best.time) ? q : best),
     null,
   );
 
+  const sources: Partial<Record<SourceId, number>> = { ...(options?.sources ?? {}) };
+  if (!options?.sources) {
+    for (const q of events) sources[q.source] = (sources[q.source] ?? 0) + 1;
+  }
+
+  const okSources = meta.filter((m) => m.ok).length;
+
   return {
     events,
-    meta: results.map((r) => r.meta),
-    generatedAt: new Date().toISOString(),
-    degraded: results.every((r) => !r.ok),
+    meta,
+    generatedAt: options?.generatedAt ?? new Date().toISOString(),
+    degraded: meta.length > 0 && okSources === 0,
+    mode: options?.mode,
+    snapshotAt: options?.snapshotAt,
     stats: {
       total: events.length,
       merged: countMerged(events),
@@ -102,11 +134,15 @@ export async function buildFeed(): Promise<QuakeFeed> {
       strongest: maxBy(events, (q) => q.magnitude),
       latest,
       biggest24h: maxBy(
-        events.filter((q) => Date.now() - new Date(q.time).getTime() <= 24 * 3600 * 1000),
+        events.filter((q) => Date.now() - +new Date(q.time) <= 24 * 3600 * 1000),
         (q) => q.magnitude,
       ),
     },
   };
+}
+
+export async function buildFeed(): Promise<QuakeFeed> {
+  return asFeed(await fetchFeedParts());
 }
 
 const TTL_MS = 45_000;

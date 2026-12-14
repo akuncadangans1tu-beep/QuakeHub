@@ -4,6 +4,7 @@ import { formatNumber, formatJakarta, formatDepth, magColor, magClass } from "@/
 import { magnitudeHistogram, type ActivityBucket } from "@/lib/filters";
 import type { Quake } from "@/lib/types";
 import Link from "next/link";
+import { quakeHref } from "@/lib/config";
 
 /* -------------------------------------------------------------------------- */
 /*  Aktivitas per jam                                                          */
@@ -97,7 +98,7 @@ export function Highlights({ events }: { events: Quake[] }) {
         return (
           <li key={q.id}>
             <Link
-              href={`/gempa/${encodeURIComponent(q.id)}`}
+              href={quakeHref(q.id)}
               className="focus-ring group flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 transition hover:bg-white/4"
             >
               <span className="w-3 shrink-0 font-mono text-[9px] text-slate-600">{i + 1}</span>

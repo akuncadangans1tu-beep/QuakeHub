@@ -2,32 +2,37 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { href } from "@/lib/config";
 import { IconPulse, IconRefresh } from "./icons";
-import { TimeAgo } from "./atoms";
+import { ClientDate, TimeAgo } from "./atoms";
 
 export function Header({
   generatedAt,
   isValidating,
   onRefresh,
   isDemo,
+  isSnapshot,
+  snapshotAt,
 }: {
   generatedAt?: string;
   isValidating: boolean;
   onRefresh: () => void;
   isDemo: boolean;
+  isSnapshot?: boolean;
+  snapshotAt?: string;
 }) {
   const pathname = usePathname();
   const navItems = [
-    { href: "/", label: "Dasbor" },
-    { href: "/peta", label: "Peta penuh" },
-    { href: "/sumber", label: "Sumber data" },
-    { href: "/tentang", label: "Tentang" },
+    { href: href("/"), label: "Dasbor" },
+    { href: href("/peta"), label: "Peta penuh" },
+    { href: href("/sumber"), label: "Sumber data" },
+    { href: href("/tentang"), label: "Tentang" },
   ];
 
   return (
     <header className="sticky top-0 z-[900] border-b border-white/8 bg-ink-950/80 backdrop-blur-xl">
       <div className="mx-auto flex h-16 max-w-[1600px] items-center gap-3 px-4 sm:px-6">
-        <Link href="/" className="focus-ring group flex items-center gap-2.5 rounded-lg">
+        <Link href={href("/")} className="focus-ring group flex items-center gap-2.5 rounded-lg">
           <span className="relative grid size-9 place-items-center rounded-xl bg-gradient-to-br from-mint-400/25 to-cyan-400/10 ring-1 ring-mint-400/30">
             <IconPulse className="size-5 text-mint-300 transition group-hover:scale-110" />
             <span className="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-mint-400 shadow-[0_0_8px_2px_rgba(52,211,153,.7)]" />
@@ -92,6 +97,18 @@ export function Header({
         <div className="border-t border-amber-400/20 bg-amber-400/8 px-4 py-1.5 text-center text-[11px] text-amber-200/90">
           <strong className="font-semibold">Mode demo</strong> — sumber gempa tidak dapat
           dihubungi dari lingkungan ini. Angka di bawah adalah contoh, bukan laporan resmi.
+        </div>
+      )}
+      {!isDemo && isSnapshot && (
+        <div className="border-t border-sky-400/20 bg-sky-400/8 px-4 py-1.5 text-center text-[11px] text-sky-200/90">
+          <strong className="font-semibold">Data cadangan</strong> — menampilkan snapshot terakhir
+          {snapshotAt ? (
+            <>
+              {" "}
+              (<ClientDate iso={snapshotAt} />)
+            </>
+          ) : null}
+          ; data live akan menggantikannya otomatis.
         </div>
       )}
     </header>

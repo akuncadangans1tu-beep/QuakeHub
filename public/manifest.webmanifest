@@ -1,0 +1,12 @@
+{
+  "name": "QuakeHub",
+  "short_name": "QuakeHub",
+  "description": "Pantau gempa bumi terbaru dari BMKG, USGS, dan EMSC dalam satu peta.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#070b10",
+  "theme_color": "#070b10",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

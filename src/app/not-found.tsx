@@ -1,3 +1,4 @@
+import { href } from "@/lib/config";
 import Link from "next/link";
 
 export default function NotFound() {
@@ -13,7 +14,7 @@ export default function NotFound() {
           salah.
         </p>
         <Link
-          href="/"
+          href={href("/")}
           className="focus-ring mt-5 inline-flex rounded-lg bg-mint-400/15 px-4 py-2 text-xs font-semibold text-mint-300 transition hover:bg-mint-400/25"
         >
           Kembali ke dasbor

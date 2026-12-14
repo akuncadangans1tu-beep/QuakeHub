@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import { ACTIVE_SOURCES, ALL_SOURCE_IDS, SOURCES, type SourceId } from "@/lib/types";
 import { loadFeedSafe } from "@/lib/load";
-import { formatNumber, formatJakarta } from "@/lib/geo";
+import { IS_STATIC_BUILD, quakeHref } from "@/lib/config";
+import { formatJakarta } from "@/lib/geo";
 import { IconArrowUpRight, IconExternal, IconPulse } from "@/components/icons";
 
-export const dynamic = "force-dynamic";
+export const dynamic = "force-static";
 
 export const metadata: Metadata = {
   title: "Sumber data gempa",
@@ -40,10 +42,7 @@ const STATUS_LABEL: Record<string, string> = {
   USGS: "Aktif",
 };
 
-export default async function SumberPage() {
-  const { feed, demo } = await loadFeedSafe();
-  const metaBySource = new Map(feed.meta.map((m) => [m.source, m]));
-
+export default function SumberPage() {
   return (
     <main className="mx-auto w-full max-w-5xl px-4 py-7 sm:px-6">
       <nav className="text-[10.5px] text-slate-500">
@@ -62,18 +61,23 @@ export default async function SumberPage() {
           jaringan pemantau gempa, menormalkan formatnya, lalu menggabungkan laporan yang
           merujuk ke kejadian yang sama.
         </p>
-        {demo && (
-          <p className="mt-3 rounded-lg border border-amber-400/20 bg-amber-400/8 px-3 py-2 text-[11px] text-amber-200/90">
-            Lingkungan ini sedang tidak bisa menjangkau API sumber, jadi status di bawah memakai
-            data contoh.
+        {IS_STATIC_BUILD && (
+          <p className="mt-3 rounded-lg border border-sky-400/20 bg-sky-400/8 px-3 py-2 text-[11px] leading-relaxed text-sky-200/90">
+            <strong className="font-semibold">Build statis (GitHub Pages).</strong> Tidak ada
+            server sendiri, jadi data diambil langsung oleh browser. USGS mengizinkan CORS
+            sehingga selalu bekerja; BMKG memblokir CORS di asalnya dan EMSC diakses lewat proxy
+            publik, jadi keduanya bergantung pada proxy tersebut. Snapshot terakhir tetap
+            ditampilkan bila semuanya gagal.
           </p>
         )}
+        <Suspense fallback={null}>
+          <FeedNotes />
+        </Suspense>
       </header>
 
       <div className="mt-6 grid gap-3 sm:grid-cols-2">
         {ALL_SOURCE_IDS.map((id) => {
           const s = SOURCES[id];
-          const live = metaBySource.get(id);
           const active = ACTIVE_SOURCES.includes(id);
           return (
             <article key={id} className="panel relative overflow-hidden p-4">
@@ -113,9 +117,7 @@ export default async function SumberPage() {
                 </div>
                 <div>
                   <dt className="text-slate-600">Laporan diambil</dt>
-                  <dd className="mt-0.5 font-mono text-slate-300">
-                    {live ? formatNumber(live.count) : active ? "—" : "—"}
-                  </dd>
+                  <dd className="mt-0.5 font-mono text-slate-300">{active ? "live" : "—"}</dd>
                 </div>
                 <div className="col-span-2">
                   <dt className="text-slate-600">Endpoint</dt>
@@ -178,24 +180,54 @@ export default async function SumberPage() {
         </ol>
       </section>
 
-      <section className="panel mt-4 p-5">
-        <h2 className="font-display text-sm font-bold text-white">Status pengambilan terakhir</h2>
-        <div className="mt-2.5 flex flex-wrap gap-2">
-          {feed.meta.length === 0 && (
-            <span className="chip">Data contoh — tidak ada permintaan ke API sumber</span>
-          )}
-          {feed.meta.map((m) => (
-            <span key={m.source} className="chip">
-              <span className={`size-1.5 rounded-full ${m.ok ? "bg-mint-400" : "bg-rose-400"}`} />
-              {m.source}: {m.ok ? `${m.count} laporan · ${m.ms ?? 0} ms` : "gagal"}
-            </span>
-          ))}
-          <span className="chip">
-            <IconPulse className="size-3 text-mint-300" />
-            {formatJakarta(feed.generatedAt)} WIB
-          </span>
-        </div>
-      </section>
+      <Suspense fallback={<StatusSkeleton />}>
+        <FetchStatus />
+      </Suspense>
     </main>
+  );
+}
+
+async function FeedNotes() {
+  const { demo } = await loadFeedSafe();
+  if (demo) {
+    return (
+      <p className="mt-3 rounded-lg border border-amber-400/20 bg-amber-400/8 px-3 py-2 text-[11px] text-amber-200/90">
+        Sumber tidak dapat dijangkau saat ini, jadi aplikasi menampilkan data cadangan/contoh.
+      </p>
+    );
+  }
+  return null;
+}
+
+async function FetchStatus() {
+  const { feed } = await loadFeedSafe();
+  return (
+    <section className="panel mt-4 p-5">
+      <h2 className="font-display text-sm font-bold text-white">Status pengambilan terakhir</h2>
+      <div className="mt-2.5 flex flex-wrap gap-2">
+        {feed.meta.length === 0 && (
+          <span className="chip">Data cadangan — sumber tidak terjangkau</span>
+        )}
+        {feed.meta.map((m) => (
+          <span key={m.source} className="chip">
+            <span className={`size-1.5 rounded-full ${m.ok ? "bg-mint-400" : "bg-rose-400"}`} />
+            {m.source}: {m.ok ? `${m.count} laporan · ${m.ms ?? 0} ms` : "gagal"}
+          </span>
+        ))}
+        <span className="chip">
+          <IconPulse className="size-3 text-mint-300" />
+          {formatJakarta(feed.generatedAt)} WIB
+        </span>
+      </div>
+    </section>
+  );
+}
+
+function StatusSkeleton() {
+  return (
+    <section className="panel mt-4 animate-pulse p-5">
+      <div className="h-3 w-40 rounded bg-white/8" />
+      <div className="mt-3 h-5 w-72 rounded bg-white/5" />
+    </section>
   );
 }

@@ -25,6 +25,7 @@ import type { Quake } from "@/lib/types";
 import { HOME } from "@/lib/filters";
 import { SOURCES } from "@/lib/types";
 import { IconCrosshair, IconExternal, IconLayers, IconMapPin } from "./icons";
+import { quakeHref } from "@/lib/config";
 
 type Basemap = "dark" | "terrain" | "satellite";
 
@@ -418,7 +419,7 @@ export default function QuakeMap({ events, selectedId, onSelect, freshIds }: Qua
               <p className="mt-0.5 text-[10px] text-slate-500">{tsunamiLabel(selected)}</p>
             </div>
             <a
-              href={`/gempa/${encodeURIComponent(selected.id)}`}
+              href={quakeHref(selected.id)}
               className="focus-ring flex shrink-0 items-center gap-1 rounded-lg bg-mint-400/10 px-2 py-1.5 text-[10px] font-semibold text-mint-300 transition hover:bg-mint-400/20"
             >
               Detail <IconExternal className="size-3" />

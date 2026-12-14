@@ -3,9 +3,10 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useFeed, useMounted, usePersistentState } from "@/lib/hooks";
+import { useFeed, usePersistentState } from "@/lib/hooks";
 import { filterQuakes, hourlyActivity, sanitizeFilters, summarize } from "@/lib/filters";
-import { makeDemoFeed } from "@/lib/demo";
+import { staticSnapshot } from "@/lib/load";
+import { href } from "@/lib/config";
 import {
   DEFAULT_FILTERS,
   RANGE_META,
@@ -14,6 +15,7 @@ import {
   type QuakeFilters,
 } from "@/lib/types";
 import { Header } from "./header";
+import { ClientDate } from "./atoms";
 import { StatCards } from "./stat-cards";
 import { FilterBar } from "./filter-bar";
 import { QuakeList } from "./quake-list";
@@ -48,13 +50,10 @@ function Shell() {
   const now = useNowValue();
   void now;
 
-  // Semua sumber gagal → tampilkan feed contoh agar UI tetap bisa dijelajahi.
-  // Dimulai setelah mount supaya HTML hasil SSR & render hidrasi identik.
-  const mounted = useMounted();
-  const isDemo =
-    mounted && (!liveFeed || liveFeed.degraded || liveFeed.events.length === 0);
-  const demoFeed = useMemo(() => (isDemo ? makeDemoFeed() : undefined), [isDemo]);
-  const feed: QuakeFeed | undefined = isDemo ? demoFeed : liveFeed;
+  // Render pertama memakai snapshot ter-bundle (identik di server & klien).
+  // Setelah mount, SWR mengambil data live dan menggantikannya bila tersedia.
+  const feed: QuakeFeed = liveFeed ?? staticSnapshot();
+  const isDemo = feed?.mode === "demo";
 
   const events = useMemo(
     () => filterQuakes(feed, filters, undefined, now),
@@ -110,6 +109,8 @@ function Shell() {
         isValidating={isValidating}
         onRefresh={() => refresh()}
         isDemo={isDemo}
+        isSnapshot={feed?.mode === "snapshot"}
+        snapshotAt={feed?.generatedAt}
       />
 
       <main className="mx-auto w-full max-w-[1600px] flex-1 px-3 py-3 sm:px-5 sm:py-4">
@@ -124,21 +125,25 @@ function Shell() {
             Gempa bumi {RANGE_META[filters.range].label}
           </h1>
           <span className="text-[11px] text-slate-600">
-            {!feed
-              ? "memuat…"
-              : isDemo
-                ? "data contoh (sumber tidak terjangkau)"
-                : `${feed.events.length} gempa unik dari ${feed.meta.filter((m) => m.ok).length} sumber aktif`}
+            {isDemo ? (
+              "data contoh (sumber tidak terjangkau)"
+            ) : feed.mode === "snapshot" ? (
+              <>
+                {feed.events.length} gempa · snapshot <ClientDate iso={feed.generatedAt} />
+              </>
+            ) : (
+              `${feed.events.length} gempa unik dari ${feed.meta.filter((m) => m.ok).length} sumber aktif`
+            )}
           </span>
           <div className="ml-auto flex items-center gap-1.5">
             <Link
-              href="/peta"
+              href={href("/peta")}
               className="focus-ring flex items-center gap-1 rounded-md px-1.5 py-1 text-[10.5px] font-medium text-slate-400 transition hover:bg-white/6 hover:text-slate-200"
             >
               <IconMap className="size-3" /> peta penuh
             </Link>
             <Link
-              href="/sumber"
+              href={href("/sumber")}
               className="focus-ring flex items-center gap-1 rounded-md px-1.5 py-1 text-[10.5px] font-medium text-slate-400 transition hover:bg-white/6 hover:text-slate-200"
             >
               <IconList className="size-3" /> sumber data
@@ -258,7 +263,7 @@ function Shell() {
                   Terkuat periode ini
                 </h2>
                 <Link
-                  href="/peta"
+                  href={href("/peta")}
                   className="focus-ring flex items-center gap-0.5 text-[9.5px] text-slate-500 transition hover:text-mint-300"
                 >
                   peta <IconArrowUpRight className="size-2.5" />
@@ -297,7 +302,7 @@ function Shell() {
           <span>QuakeHub · data gempa dari USGS, EMSC, BMKG</span>
           <span className="hidden sm:inline">·</span>
           <span>Bukan pengganti peringatan resmi BMKG/BNPB.</span>
-          <Link href="/tentang" className="ml-auto text-slate-500 transition hover:text-mint-300">
+          <Link href={href("/tentang")} className="ml-auto text-slate-500 transition hover:text-mint-300">
             Tentang & metodologi →
           </Link>
         </footer>

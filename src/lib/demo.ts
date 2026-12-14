@@ -1,3 +1,5 @@
+import { makeFeed } from "./feed";
+import { staticSnapshot } from "./load";
 import { mergeQuakes } from "./merge";
 import type { Quake, QuakeFeed, SourceId } from "./types";
 
@@ -110,30 +112,19 @@ export function makeDemoEvents(now = Date.now()): Quake[] {
   });
 }
 
-export function makeDemoFeed(now = Date.now()): QuakeFeed {
+/**
+ * Data contoh.
+ *
+ * Memakai jam snapshot (bukan Date.now()) supaya render server dan klien
+ * menghasilkan teks yang sama — kalau tidak, React melempar hydration mismatch
+ * karena label relatif dihitung dari waktu yang berbeda beberapa milidetik.
+ */
+export function makeDemoFeed(now = new Date(staticSnapshot().generatedAt).getTime()): QuakeFeed {
   // Lewatkan jalur merge yang sama seperti data live supaya laporan ganda
   // (mis. BMKG + EMSC untuk gempa yang sama) tampil sebagai satu kejadian.
   const events = mergeQuakes(makeDemoEvents(now));
-  const maxBy = (fn: (q: Quake) => number) =>
-    events.reduce<Quake | null>((best, q) => (!best || fn(q) > fn(best) ? q : best), null);
-  const latest = events[0] ?? null;
-
-  return {
-    events,
-    meta: [],
+  return makeFeed(events, [], {
+    mode: "demo",
     generatedAt: new Date(now).toISOString(),
-    degraded: true,
-    stats: {
-      total: events.length,
-      merged: 0,
-      sources: {
-        EMSC: events.filter((e) => e.source === "EMSC").length,
-        BMKG: events.filter((e) => e.source === "BMKG").length,
-        USGS: events.filter((e) => e.source === "USGS").length,
-      },
-      strongest: maxBy((q) => q.magnitude),
-      latest,
-      biggest24h: maxBy((q) => q.magnitude),
-    },
-  };
+  });
 }

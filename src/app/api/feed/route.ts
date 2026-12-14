@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getFeed } from "@/lib/feed";
 
 export const runtime = "nodejs";
-export const dynamic = "force-dynamic";
+export const dynamic = "force-static";
 
 export async function GET() {
   try {

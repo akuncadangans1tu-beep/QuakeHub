@@ -1,0 +1,73 @@
+name: Deploy ke GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  # data gempa cepat basi — perbarui snapshot beberapa kali sehari
+  schedule:
+    - cron: "17 */3 * * *"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Hitung base path
+        id: base
+        run: |
+          REPO="${GITHUB_REPOSITORY#*/}"
+          OWNER="${GITHUB_REPOSITORY%/*}"
+          if [ "$REPO" = "$OWNER.github.io" ]; then
+            echo "path=" >> "$GITHUB_OUTPUT"
+          else
+            echo "path=/$REPO" >> "$GITHUB_OUTPUT"
+          fi
+          echo "url=https://${OWNER}.github.io${path:-/$REPO}" >> "$GITHUB_OUTPUT"
+
+      - name: Siapkan konfigurasi Pages
+        run: |
+          touch public/.nojekyll
+          echo "{\"name\":\"QuakeHub\",\"short_name\":\"QuakeHub\",\"start_url\":\"${{ steps.base.outputs.path }}/\",\"display\":\"standalone\",\"background_color\":\"#070b10\",\"theme_color\":\"#070b10\",\"icons\":[{\"src\":\"${{ steps.base.outputs.path }}/icon.svg\",\"sizes\":\"any\",\"type\":\"image/svg+xml\"}]}" > public/manifest.webmanifest
+
+      - name: Build statis
+        env:
+          QUAKEHUB_STATIC: "1"
+          NEXT_PUBLIC_QUAKEHUB_STATIC: "1"
+          NEXT_PUBLIC_BASE_PATH: ${{ steps.base.outputs.path }}
+          NEXT_PUBLIC_SITE_URL: ${{ steps.base.outputs.url }}
+        run: node scripts/build-static.mjs
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: out
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

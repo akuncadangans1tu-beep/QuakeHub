@@ -14,6 +14,7 @@ import { SOURCES, type Quake } from "@/lib/types";
 import { TimeAgo } from "./atoms";
 import { IconAlert, IconDepth, IconMapPin, IconWave } from "./icons";
 import { useNowValue } from "./now-context";
+import { quakeHref } from "@/lib/config";
 
 const TSUNAMI_HINT = "status tsunami mengikuti peringatan resmi sumber";
 
@@ -133,7 +134,7 @@ function QuakeRow({
             {SOURCES[quake.source].name}
           </span>
           <Link
-            href={`/gempa/${encodeURIComponent(quake.id)}`}
+            href={quakeHref(quake.id)}
             onClick={(e) => e.stopPropagation()}
             className="focus-ring rounded text-[10px] font-medium text-slate-500 transition hover:text-mint-300"
           >
